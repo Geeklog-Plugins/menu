@@ -1,7 +1,7 @@
 <?php
 
 $root = dirname(__DIR__);
-$autoinstall = file_get_contents($root . '/autoinstall.php');
+$autoinstall = file_get_contents($root . '/functions.inc');
 $updates = file_get_contents($root . '/install_updates.php');
 
 if ($autoinstall === false || $updates === false) {
@@ -18,8 +18,8 @@ foreach ($fromVersions as $version) {
 }
 
 $requiredUpgradePath = array(
-    'version_compare($installedVersion, \'1.3.0\', \'<\')',
-    "require_once __DIR__ . '/install_updates.php';",
+    'version_compare($installed_version, \'1.3.0\', \'<\')',
+    "require_once $_CONF['path'] . 'plugins/menu/install_updates.php';",
     'menu_update_ConfValues_1_3_0()',
 );
 
