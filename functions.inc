@@ -360,6 +360,21 @@ function plugin_upgrade_menu()
         return 3002;
     }
 
+    // Only the active site's explicit upgrade may change persistent config
+    // or schema. Older 1.2.x releases must pass through both migration steps.
+    require_once $_CONF['path'] . 'plugins/menu/install_updates.php';
+    if (version_compare($installed_version, '1.3.0', '<')) {
+        if (!menu_update_ConfValues_1_3_0()) {
+            COM_errorLog('Menu upgrade: 1.3.0 configuration/database migration failed');
+            return false;
+        }
+    } elseif (version_compare($installed_version, '1.4.0', '<')) {
+        if (!menu_update_ConfValues_1_4_0()) {
+            COM_errorLog('Menu upgrade: 1.4.0 configuration migration failed');
+            return false;
+        }
+    }
+
     // Move plugin-owned files outside path_data before recording the new
     // plugin version. This operation is non-destructive and idempotent.
     if (!MENU_migrateLegacyData()) {
@@ -368,16 +383,26 @@ function plugin_upgrade_menu()
     }
 
     // Keep the public image directory site-specific via path_images.
-    if (!is_dir($_CONF['path_images'] . 'menu')) {
-        @mkdir($_CONF['path_images'] . 'menu', 0755, true);
+    if (!is_dir($_CONF['path_images'] . 'menu')
+        && !@mkdir($_CONF['path_images'] . 'menu', 0755, true)) {
+        COM_errorLog('Menu upgrade: unable to create public image directory');
+        return false;
     }
-
-    MENU_CACHE_cleanup_plugin('');
 
     $inst_parms = plugin_autoinstall_menu('menu');
     $pi_gl_version = $inst_parms['info']['pi_gl_version'];
 
-    DB_query("UPDATE {$_TABLES['plugins']} SET pi_version = '$code_version', pi_gl_version = '$pi_gl_version' WHERE pi_name = 'menu'");
+    // Suppress Geeklog's fatal DB error handling so failures do not advance
+    // pi_version. A repeated upgrade can safely retry idempotent migrations.
+    $sql = "UPDATE {$_TABLES['plugins']} SET pi_version = '"
+        . DB_escapeString($code_version) . "', pi_gl_version = '"
+        . DB_escapeString($pi_gl_version) . "' WHERE pi_name = 'menu'";
+    if (DB_query($sql, 1) === false) {
+        COM_errorLog('Menu upgrade: unable to record plugin version ' . $code_version);
+        return false;
+    }
+
+    MENU_CACHE_cleanup_plugin('');
 
     return true;
 }
