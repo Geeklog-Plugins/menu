@@ -19,7 +19,7 @@ foreach ($fromVersions as $version) {
 
 $requiredUpgradePath = array(
     'version_compare($installed_version, \'1.3.0\', \'<\')',
-    "require_once $_CONF['path'] . 'plugins/menu/install_updates.php';",
+     'require_once $_CONF[\'path\'] . \'plugins/menu/install_updates.php\';',
     'menu_update_ConfValues_1_3_0()',
 );
 
