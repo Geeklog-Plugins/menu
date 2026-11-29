@@ -66,19 +66,17 @@ function plugin_load_configuration_menu($pi_name)
 }
 
 /**
- * Check compatibility and run configuration migrations required by upgrades.
+ * Check runtime and package compatibility without changing persistent state.
  *
- * The complete upgrade sequence remains owned by plugin_upgrade_menu() in
- * functions.inc. Configuration and database mutations live in
- * install_updates.php. Historical migration function names intentionally keep
- * their original version suffixes.
+ * Migrations belong exclusively to plugin_upgrade_menu(). This callback may
+ * also be called before an individual multisite installation is upgraded.
  *
  * @param string $pi_name
  * @return bool
  */
 function plugin_compatible_with_this_version_menu($pi_name)
 {
-    global $_CONF, $_DB_dbms, $_TABLES;
+    global $_CONF, $_DB_dbms;
 
     $dbFile = $_CONF['path'] . 'plugins/' . $pi_name . '/sql/'
             . $_DB_dbms . '_install.php';
@@ -92,28 +90,6 @@ function plugin_compatible_with_this_version_menu($pi_name)
 
     if (version_compare(PHP_VERSION, '5.6.40', '<')) {
         return false;
-    }
-
-    if (isset($_TABLES['plugins'])) {
-        $installedVersion = DB_getItem(
-            $_TABLES['plugins'],
-            'pi_version',
-            "pi_name = 'menu'"
-        );
-
-        if ($installedVersion !== '' && $installedVersion !== false) {
-            require_once __DIR__ . '/install_updates.php';
-
-            if (version_compare($installedVersion, '1.3.0', '<')) {
-                if (!menu_update_ConfValues_1_3_0()) {
-                    return false;
-                }
-            } elseif (version_compare($installedVersion, '1.4.0', '<')) {
-                if (!menu_update_ConfValues_1_4_0()) {
-                    return false;
-                }
-            }
-        }
     }
 
     return true;
