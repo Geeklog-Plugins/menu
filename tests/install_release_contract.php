@@ -11,8 +11,8 @@ if ($autoinstall === false || $functions === false || $config === false) {
 }
 
 $metadataPatterns = array(
-    "/'pi_version'\s*=>\s*'1\\.4\\.0'/",
-    "/'gl_version'\s*=>\s*'2\\.1\\.1'/",
+    "/'pi_version'\s*=>\s*'1\\.5\\.0'/",
+    "/'gl_version'\s*=>\s*'2\\.2\\.2'/",
 );
 
 foreach ($metadataPatterns as $pattern) {
@@ -30,8 +30,8 @@ $requiredAutoinstall = array(
     'MENU_ensureImageDir()',
     'MENU_ensureDataDirs()',
     'menu_update_Database_1_3_0()',
-    "version_compare(VERSION, '2.1.1', '<')",
-    "version_compare(PHP_VERSION, '5.6.0', '<')",
+    "version_compare(VERSION, '2.2.2', '<')",
+    "version_compare(PHP_VERSION, '5.6.40', '<')",
 );
 
 foreach ($requiredAutoinstall as $snippet) {

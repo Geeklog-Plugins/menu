@@ -2,7 +2,7 @@
 
 /* Reminder: always indent with 4 spaces (no tabs). */
 // +---------------------------------------------------------------------------+
-// | Menu Plugin 1.4.0                                                        |
+// | Menu Plugin 1.5.0                                                        |
 // +---------------------------------------------------------------------------+
 // | resolved_tree.php                                                         |
 // |                                                                           |
@@ -19,6 +19,8 @@ if (!defined('MENU_RESOLVED_TREE_CONTRACT_VERSION')) {
 
 require_once __DIR__ . '/runtime_config.php';
 require_once __DIR__ . '/resolved_admin.php';
+
+require_once __DIR__ . '/provider_navigation.php';
 
 /**
  * Return the public resolved-tree contract version.
@@ -152,7 +154,16 @@ function MENU_getResolvedTree($name = 'navigation')
         }
         $node = MENU_resolveElementNode($menuId, $childId);
         if ($node !== null) {
-            $tree[] = $node;
+            // A provider marker at the menu root contributes its full
+            // application navigation as first-level siblings, not as an
+            // extra artificial "plugin" submenu.
+            if (isset($node['menu_provider_root'])) {
+                foreach ($node['children'] as $provided) {
+                    $tree[] = $provided;
+                }
+            } else {
+                $tree[] = $node;
+            }
         }
     }
 
@@ -162,7 +173,7 @@ function MENU_getResolvedTree($name = 'navigation')
         . ' top-level node(s) from ' . count($childIds) . ' runtime child(ren).'
     );
 
-    return $tree;
+    return MENU_providerCompose($tree);
 }
 
 function MENU_resolveElementNode($menuId, $elementId)
@@ -222,7 +233,20 @@ function MENU_resolveElementNode($menuId, $elementId)
             break;
 
         case 6:
-            $url = MENU_resolveMacros($url !== '' ? $url : (string) $subtype);
+            $marker = MENU_providerMarker($url !== '' ? $url : (string) $subtype);
+            if ($marker !== null) {
+                if ($marker['kind'] === 'provider') {
+                    $dynamicChildren = MENU_providerGetTree($marker['plugin'], $marker['key']);
+                    if (empty($dynamicChildren)) {
+                        return null;
+                    }
+                    $url = '#';
+                } else {
+                    $url = '';
+                }
+            } else {
+                $url = MENU_resolveMacros($url !== '' ? $url : (string) $subtype);
+            }
             break;
 
         case 7:
@@ -246,7 +270,7 @@ function MENU_resolveElementNode($menuId, $elementId)
             if (!MENU_resolvedTopicAvailable($subtype)) {
                 return null;
             }
-            $url = $_CONF['site_url'] . '/index.php?topic=' . rawurlencode((string) $subtype);
+            $url = TOPIC_getUrl((string) $subtype);
             break;
     }
 
@@ -262,6 +286,17 @@ function MENU_resolveElementNode($menuId, $elementId)
                 $children[] = $child;
             }
         }
+    }
+
+    if (isset($marker) && $marker !== null && $marker['kind'] !== 'provider') {
+        return array(
+            'menu_anchor' => $marker['plugin'] . ':' . $marker['key'],
+            'menu_placement' => $marker['kind'] === 'anchor' ? 'child' : $marker['kind'],
+            'children' => $children
+        );
+    }
+    if (isset($marker) && $marker !== null && $marker['kind'] === 'provider') {
+        return array('menu_provider_root' => true, 'children' => $children);
     }
 
     return array(
@@ -418,7 +453,7 @@ function MENU_resolveGeeklogAction($subtype)
 
 function MENU_resolveGeeklogCoreChildren($subtype)
 {
-    global $_CONF, $_TABLES, $_USER, $_PLUGINS, $_SP_CONF;
+    global $_CONF, $_TABLES, $_USER, $_PLUGINS, $_SP_CONF, $LANG01;
 
     $children = array();
     $resolved = true;
@@ -434,10 +469,10 @@ function MENU_resolveGeeklogCoreChildren($subtype)
                         }
                     }
                 }
-                $children[] = MENU_resolvedSyntheticNode('Preferences', $_CONF['site_url'] . '/usersettings.php?mode=edit');
-                $children[] = MENU_resolvedSyntheticNode('Logout', $_CONF['site_url'] . '/users.php?mode=logout');
+                $children[] = MENU_resolvedSyntheticNode(isset($LANG01[48]) ? $LANG01[48] : 'My Account', $_CONF['site_url'] . '/usersettings.php?mode=edit');
+                $children[] = MENU_resolvedSyntheticNode(isset($LANG01[19]) ? $LANG01[19] : 'Log Out', $_CONF['site_url'] . '/users.php?mode=logout');
             } else {
-                $children[] = MENU_resolvedSyntheticNode('Login', $_CONF['site_url'] . '/users.php?mode=login');
+                $children[] = MENU_resolvedSyntheticNode(isset($LANG01[58]) ? $LANG01[58] : 'Login', $_CONF['site_url'] . '/users.php?mode=login');
             }
             break;
 
@@ -453,7 +488,7 @@ function MENU_resolveGeeklogCoreChildren($subtype)
             while ($row = DB_fetchArray($result)) {
                 $children[] = MENU_resolvedSyntheticNode(
                     stripslashes($row['topic']),
-                    $_CONF['site_url'] . '/index.php?topic=' . rawurlencode($row['tid']),
+                    TOPIC_getUrl($row['tid']),
                     9,
                     $row['tid']
                 );

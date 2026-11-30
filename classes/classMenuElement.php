@@ -267,7 +267,7 @@ class mbElement {
         return;
     }
 
-    function showTree( $depth,$ulclass='',$liclass='',$parentaclass='',$lastclass,$selected='' ) {
+    function showTree( $depth,$ulclass='',$liclass='',$parentaclass='',$lastclass='',$selected='' ) {
         global $_SP_CONF,$_USER, $_TABLES, $LANG01, $LANG29, $_CONF,$meLevel,
                $_DB_dbms,$_GROUPS, $config,$Menus, $_TOPICS, $_PLUGINS;
 
@@ -423,7 +423,7 @@ class mbElement {
                             $menu .= '<li><a href="' . MENU_safeHref($url) . '">' . MENU_escapeStoredText($label) . '</a></li>' . LB;
                         } else {
                             $url = $_CONF['site_url'] . '/users.php?mode=login';
-                            $label = 'Login';
+                            $label = isset($LANG01[58]) ? $LANG01[58] : 'Login';
                             $menu .= '<li><a href="' . MENU_safeHref($url) . '">' . MENU_escapeStoredText($label) . '</a></li>' . LB;
                         }
                         $menu .= '</ul>' . LB . '</li>' . LB;
@@ -527,7 +527,7 @@ class mbElement {
                                 $modnum += PLG_getSubmissionCount();
 
                                 if( SEC_hasRights( 'story.edit' )) {
-                                    $url = $_CONF['site_admin_url'] . '/story.php';
+                                    $url = $_CONF['site_admin_url'] . '/article.php';
                                     $label = $LANG01[11];
                                     if( empty( $topicsql )) {
                                         $numstories = DB_count( $_TABLES['stories'] );
@@ -727,7 +727,7 @@ class mbElement {
 
                         while( $A = DB_fetchArray( $result ) ) {
                             $topicname = stripslashes( $A['topic'] );
-                            $url =  $_CONF['site_url'] . '/index.php?topic=' . $A['tid'];
+                            $url =  TOPIC_getUrl($A['tid']);
                             $label = $topicname;
                             /*
                             $countstring = '';
@@ -856,7 +856,7 @@ class mbElement {
                 }
                 break;
             case '9' : // topic
-                $this->url = $_CONF['site_url'] . '/index.php?topic=' . $this->subtype;
+                $this->url = TOPIC_getUrl($this->subtype);
                 break;
             default : // unknown
                 break;

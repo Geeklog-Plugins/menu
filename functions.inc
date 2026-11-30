@@ -37,7 +37,7 @@
 // |                                                                           |
 // +---------------------------------------------------------------------------+
 
-global $_CONF, $_DB_table_prefix, $_TABLES, $_MENU_CONF;
+global $_CONF, $_DB_table_prefix, $_TABLES, $_MENU_CONF, $_MENU_DEFAULT;
 
 /**
 * @package Menu
@@ -119,6 +119,13 @@ unset($menuEnglishLanguage, $menuEnglishConfigLanguage);
  * configuration wins.
  */
 require_once __DIR__ . '/config.php';
+// Geeklog may include functions.inc inside its installer function after
+// config.php was loaded elsewhere. require_once then does not import local
+// variables, so explicitly use the global defaults and rehydrate only when
+// an earlier include did not initialize them.
+if (!isset($_MENU_DEFAULT) || !is_array($_MENU_DEFAULT)) {
+    require __DIR__ . '/config.php';
+}
 require_once $_CONF['path_system'] . 'classes/config.class.php';
 
 $menu_config = config::get_instance();
@@ -135,6 +142,39 @@ if (is_array($info) && isset($info['info']['pi_version'])) {
     $_MENU_CONF['pi_version'] = $info['info']['pi_version'];
 }
 unset($info, $menuStoredConfig);
+
+/**
+ * Append the Menu release and UTC file modification date to an owned asset URL.
+ *
+ * @param string $url Site-relative Menu CSS/JavaScript URL.
+ * @return string Versioned URL, unchanged if the file cannot be located.
+ */
+function MENU_versionedAssetUrl($url)
+{
+    global $_MENU_CONF;
+
+    $prefixes = array(
+        '/admin/plugins/menu/' => 'admin/',
+        '/menu/' => 'public_html/',
+    );
+    foreach ($prefixes as $prefix => $directory) {
+        if (strpos($url, $prefix) !== 0) {
+            continue;
+        }
+        $relative = substr($url, strlen($prefix));
+        if ($relative === '' || strpos($relative, '..') !== false
+            || !preg_match('~^(?:css|js)/[A-Za-z0-9_.-]+\.(?:css|js)$~D', $relative)) {
+            return $url;
+        }
+        $file = __DIR__ . '/' . $directory . $relative;
+        if (!is_file($file)) {
+            return $url;
+        }
+        $version = isset($_MENU_CONF['pi_version']) ? $_MENU_CONF['pi_version'] : '1.5.0';
+        return $url . '?v=' . rawurlencode($version . '-' . gmdate('YmdHis', filemtime($file)));
+    }
+    return $url;
+}
 /**
  * Menu plugin table(s)
  */
@@ -320,6 +360,21 @@ function plugin_upgrade_menu()
         return 3002;
     }
 
+    // Only the active site's explicit upgrade may change persistent config
+    // or schema. Older 1.2.x releases must pass through both migration steps.
+    require_once $_CONF['path'] . 'plugins/menu/install_updates.php';
+    if (version_compare($installed_version, '1.3.0', '<')) {
+        if (!menu_update_ConfValues_1_3_0()) {
+            COM_errorLog('Menu upgrade: 1.3.0 configuration/database migration failed');
+            return false;
+        }
+    } elseif (version_compare($installed_version, '1.4.0', '<')) {
+        if (!menu_update_ConfValues_1_4_0()) {
+            COM_errorLog('Menu upgrade: 1.4.0 configuration migration failed');
+            return false;
+        }
+    }
+
     // Move plugin-owned files outside path_data before recording the new
     // plugin version. This operation is non-destructive and idempotent.
     if (!MENU_migrateLegacyData()) {
@@ -328,16 +383,26 @@ function plugin_upgrade_menu()
     }
 
     // Keep the public image directory site-specific via path_images.
-    if (!is_dir($_CONF['path_images'] . 'menu')) {
-        @mkdir($_CONF['path_images'] . 'menu', 0755, true);
+    if (!is_dir($_CONF['path_images'] . 'menu')
+        && !@mkdir($_CONF['path_images'] . 'menu', 0755, true)) {
+        COM_errorLog('Menu upgrade: unable to create public image directory');
+        return false;
     }
-
-    MENU_CACHE_cleanup_plugin('');
 
     $inst_parms = plugin_autoinstall_menu('menu');
     $pi_gl_version = $inst_parms['info']['pi_gl_version'];
 
-    DB_query("UPDATE {$_TABLES['plugins']} SET pi_version = '$code_version', pi_gl_version = '$pi_gl_version' WHERE pi_name = 'menu'");
+    // Suppress Geeklog's fatal DB error handling so failures do not advance
+    // pi_version. A repeated upgrade can safely retry idempotent migrations.
+    $sql = "UPDATE {$_TABLES['plugins']} SET pi_version = '"
+        . DB_escapeString($code_version) . "', pi_gl_version = '"
+        . DB_escapeString($pi_gl_version) . "' WHERE pi_name = 'menu'";
+    if (DB_query($sql, 1) === false) {
+        COM_errorLog('Menu upgrade: unable to record plugin version ' . $code_version);
+        return false;
+    }
+
+    MENU_CACHE_cleanup_plugin('');
 
     return true;
 }
@@ -396,7 +461,10 @@ function MENU_publishCssAsset($menuId, $css)
         }
     }
 
-    return $baseUrl . '/css/' . $filename;
+    global $_MENU_CONF;
+    $version = isset($_MENU_CONF['pi_version']) ? $_MENU_CONF['pi_version'] : '1.5.0';
+    return $baseUrl . '/css/' . $filename . '?v='
+        . rawurlencode($version . '-' . gmdate('YmdHis', filemtime($path)));
 }
 
 /**
@@ -446,10 +514,10 @@ function plugin_getheadercode_menu() {
     }
 
     if ($needsSlickNav && $loadLegacyCss) {
-        $_SCRIPTS->setCSSFile('menu_slicknav', '/menu/css/slicknav.css');
+        $_SCRIPTS->setCSSFile('menu_slicknav', MENU_versionedAssetUrl('/menu/css/slicknav.css'));
     }
     if ($needsSlickNav && $loadLegacyJs) {
-        $_SCRIPTS->setJavaScriptFile('slicknav', '/menu/js/jquery.slicknav.js');
+        $_SCRIPTS->setJavaScriptFile('slicknav', MENU_versionedAssetUrl('/menu/js/jquery.slicknav.js'));
     }
 
     $this_dir = basename(dirname($_SERVER['SCRIPT_NAME']));
@@ -660,7 +728,23 @@ function MENU_getMenu($name='navigation',$wrapper='',$ulclass='',$liclass='',$pa
         if ($wrapper != '') {
             $retval .= '<div class="'.$wrapper.($noid == 0 ? $menuID : '').'">' . LB;
         }
-        $retval .= $Menus[$menuID]['elements'][0]->showTree(0,$ulclass,$liclass,$parentclass,$lastclass,$selected);
+        // Provider-bearing menus use the same permission-filtered composed tree
+        // as themes, including Menu-owned entries attached to provider nodes.
+        // Plain legacy menus retain their original renderer unchanged.
+        $hasProviderMarkers = false;
+        foreach ($Menus[$menuID]['elements'] as $menuElement) {
+            if ((int) $menuElement->type === 6
+                && MENU_providerMarker((string) $menuElement->url) !== null) {
+                $hasProviderMarkers = true;
+                break;
+            }
+        }
+        if ($hasProviderMarkers) {
+            $tree = MENU_getResolvedTree($Menus[$menuID]['menu_name']);
+            $retval .= MENU_providerRenderHtml($tree);
+        } else {
+            $retval .= $Menus[$menuID]['elements'][0]->showTree(0,$ulclass,$liclass,$parentclass,$lastclass,$selected);
+        }
         if ($wrapper != '') {
             $retval .= '</div>' . LB;
         }

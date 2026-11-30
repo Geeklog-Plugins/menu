@@ -17,11 +17,11 @@ if (!defined('VERSION')) {
 
 function MENU_displayTree( $menu_id ) {
     global $_CONF, $LANG_MENU00, $LANG_MENU01, $LANG_MENU_ADMIN, $LANG_ADMIN,
-           $_MENU_CONF, $Menus, $_SCRIPTS;
+           $_MENU_CONF, $Menus, $_SCRIPTS, $LANG_MENU_PROVIDER;
 
     $_SCRIPTS->setJavaScriptLibrary('jquery');
-    $_SCRIPTS->setJavaScriptFile('menu_tablednd', '/admin/plugins/menu/js/tablednd_0_6.js');
-    $_SCRIPTS->setJavaScriptFile('menu_order_handle', '/admin/plugins/menu/js/menu-order-handle.js');
+    $_SCRIPTS->setJavaScriptFile('menu_tablednd', MENU_versionedAssetUrl('/admin/plugins/menu/js/tablednd_0_6.js'));
+    $_SCRIPTS->setJavaScriptFile('menu_order_handle', MENU_versionedAssetUrl('/admin/plugins/menu/js/menu-order-handle.js'));
 
     $retval = '';
     $safeMenuName = MENU_escapeStoredText($Menus[$menu_id]['menu_name']);
@@ -31,6 +31,8 @@ function MENU_displayTree( $menu_id ) {
                   'text' => $LANG_MENU01['create_element']),
             array('url'  => $_CONF['site_admin_url'] .'/plugins/menu/index.php',
                   'text' => $LANG_MENU01['menu_list']),
+            array('url'  => $_CONF['site_admin_url'] .'/plugins/menu/index.php?mode=providereditor&amp;menu='.$menu_id,
+                  'text' => $LANG_MENU_PROVIDER['title']),
     );
     $retval  .= COM_startBlock($LANG_MENU01['menu_builder'].' :: '.$safeMenuName,'', COM_getBlockTemplate('_admin_block', 'header'));
     $retval  .= ADMIN_createMenu($menu_arr, $LANG_MENU_ADMIN[3],
@@ -52,6 +54,7 @@ function MENU_displayTree( $menu_id ) {
 
     $T->set_var(array(
         'site_admin_url'    => $_CONF['site_admin_url'],
+        'menu_tree_script_url' => MENU_versionedAssetUrl('/admin/plugins/menu/js/menu-tree-actions.js'),
         'site_url'          => $_CONF['site_url'],
         'birdseed'          => '<a href="' . MENU_escapeHTML($_CONF['site_admin_url']) . '/plugins/menu/index.php">' . MENU_escapeHTML($LANG_MENU01['menu_list']) . '</a> :: ' . $safeMenuName . ' :: ' . MENU_escapeHTML($LANG_MENU01['elements']),
         'lang_admin'        => $LANG_MENU00['admin'],
@@ -85,7 +88,7 @@ function MENU_createElement ( $menu_id ) {
            $_SCRIPTS, $_PLUGINS;
 
     $_SCRIPTS->setJavaScriptLibrary('jquery');
-    $_SCRIPTS->setJavaScriptFile('menu_element_editor', '/admin/plugins/menu/js/element-editor.js');
+    $_SCRIPTS->setJavaScriptFile('menu_element_editor', MENU_versionedAssetUrl('/admin/plugins/menu/js/element-editor.js'));
     
     
     $retval = '';
@@ -184,7 +187,7 @@ function MENU_createElement ( $menu_id ) {
 
     $parent_select = '<select name="pid" id="pid">' . LB;
     $parent_select .= '<option value="0">' . $LANG_MENU01['top_level'] . '</option>' . LB;
-    $result = DB_query("SELECT id,element_label FROM {$_TABLES['menu_elements']} WHERE menu_id='" . $menu_id . "' AND element_type=1 ORDER BY element_order ASC, id ASC");
+    $result = DB_query("SELECT id,element_label FROM {$_TABLES['menu_elements']} WHERE menu_id='" . $menu_id . "' AND (element_type=1 OR (element_type=6 AND (element_url LIKE 'menu-anchor:%' OR element_url LIKE 'menu-before:%' OR element_url LIKE 'menu-after:%'))) ORDER BY element_order ASC, id ASC");
     while ($row = DB_fetchArray($result)) {
         $parent_select .= '<option value="' . (int) $row['id'] . '">' . MENU_escapeStoredText($row['element_label']) . '</option>' . LB;
     }
@@ -282,7 +285,7 @@ function MENU_editElement( $menu_id, $mid ) {
            $LANG_MENU_GLFUNCTION, $_SCRIPTS, $_PLUGINS;
 
     $_SCRIPTS->setJavaScriptLibrary('jquery');
-    $_SCRIPTS->setJavaScriptFile('menu_element_editor', '/admin/plugins/menu/js/element-editor.js');
+    $_SCRIPTS->setJavaScriptFile('menu_element_editor', MENU_versionedAssetUrl('/admin/plugins/menu/js/element-editor.js'));
     
     
     $retval = '';
@@ -355,8 +358,11 @@ function MENU_editElement( $menu_id, $mid ) {
     }
     $plugin_select .= '</select>' . LB;
 
-    //Staticpage
-    if ( in_array('staticpages', $_PLUGINS) ) {
+    // The Static Pages plugin is optional. Always initialize its template
+    // variable, including when editing a menu on a site without Static Pages.
+    $sp_select = '';
+    if (is_array($_PLUGINS) && in_array('staticpages', $_PLUGINS, true)
+        && isset($_TABLES['staticpage'])) {
         $sp_select = '<select id="spname" name="spname">' . LB;
         $sql = "SELECT sp_id,sp_title,sp_label FROM {$_TABLES['staticpage']} WHERE draft_flag = 0 ORDER BY sp_title";
         $result = DB_query($sql);
@@ -383,7 +389,7 @@ function MENU_editElement( $menu_id, $mid ) {
         $blockedParentIds = array_flip(MENU_adminDescendantIds($menu_id, $mid));
 $parent_select = '<select id="pid" name="pid">' . LB;
     $parent_select .= '<option value="0">' . $LANG_MENU01['top_level'] . '</option>' . LB;
-    $result = DB_query("SELECT id,element_label FROM {$_TABLES['menu_elements']} WHERE menu_id='" . $menu_id . "' AND element_type=1 ORDER BY element_order ASC, id ASC");
+    $result = DB_query("SELECT id,element_label FROM {$_TABLES['menu_elements']} WHERE menu_id='" . $menu_id . "' AND (element_type=1 OR (element_type=6 AND (element_url LIKE 'menu-anchor:%' OR element_url LIKE 'menu-before:%' OR element_url LIKE 'menu-after:%'))) ORDER BY element_order ASC, id ASC");
     while ($row = DB_fetchArray($result)) {
         if ((int) $row['id'] === (int) $mid || isset($blockedParentIds[(int) $row['id']])) {
             continue;
@@ -520,8 +526,8 @@ function MENU_menuConfig( $mid ) {
     $_SCRIPTS->setJavaScriptLibrary('jquery');
     $_SCRIPTS->setJavaScript($js, true);
         
-    $_SCRIPTS->setJavaScriptFile('menu_colorpicker', '/admin/plugins/menu/js/colorpicker.js',true);
-    $_SCRIPTS->setCSSFile('colorpicker', '/admin/plugins/menu/css/colorPicker.css',true);
+    $_SCRIPTS->setJavaScriptFile('menu_colorpicker', MENU_versionedAssetUrl('/admin/plugins/menu/js/colorpicker.js'),true);
+    $_SCRIPTS->setCSSFile('colorpicker', MENU_versionedAssetUrl('/admin/plugins/menu/css/colorPicker.css'),true);
 
     /* define the active attributes for each menu type */
 

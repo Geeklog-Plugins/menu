@@ -1,11 +1,32 @@
 # Menu Plugin Modernization Roadmap
 
-Current release line: **1.4.x**  
-Current development branch: **modernize-1.4.0**
+Current stable baseline: **1.4.x**  
+Active development target: **1.5.0** (planned, not released)  
+Current development branch: **develop-1.5.0**
 
 ## Compatibility policy
 
-Menu 1.4.x preserves the established compatibility target:
+Menu **1.5.0** follows the binding `Geeklog-Plugins/memorandum` runtime policy:
+
+- Geeklog **2.2.2 and later**, without 2.1.1 runtime/CI support;
+- PHP **5.6.40 minimum**, tested on PHP 5.6, 8.1 and 8.3;
+- MySQL / MariaDB and single-site/multisite deployments;
+- non-destructive upgrades from historical Menu data, including shared-files staggered upgrades.
+
+## 1.5.0 manual acceptance — 16 November 2026
+
+User-reported validation on **Geeklog 2.2.2 / PHP 8.3**:
+
+- [x] Upgrade using the installable Menu 1.5.0 archive.
+- [x] Fresh installation using the installable Menu 1.5.0 archive.
+- [x] Geeklog user menu displayed in French.
+- [x] Deactivating a navigation-provider plugin removes its dynamic menu entries (user-reported test).
+
+These confirmations do not establish PHP 5.6/8.1 compatibility, multisite isolation,
+permission-matrix coverage or complete provider-navigation acceptance. CI and the
+remaining release gates must still be checked separately.
+
+The historical 1.4.x compatibility target was:
 
 - Geeklog **2.1.1 through 2.2.2**;
 - PHP **5.6 through 8.1**;
@@ -209,6 +230,48 @@ The 1.4.x line should prefer fixes, diagnostics and compatibility improvements o
 
 1.5.0 may introduce additive schema/API changes, but should remain backward compatible with 1.4.x consumers. Any persistent-state change must preserve shared-files staggered-upgrade safety.
 
+## Dynamic Plugin Navigation Providers — priority for 1.5.0
+
+**One-click administrator workflow (implemented in development):** the Plugin navigation editor discovers compatible active plugins exposing a `main` tree and adds their entire hierarchy to the selected Menu menu through a single idempotent, CSRF-protected action. No manual provider marker is needed for the normal use case. The visual editor remains available for optional before/after/child additions; alternative named trees and richer drag-and-drop features remain future work.
+
+
+**Status (1.5.0 development):** an initial implementation now resolves versioned Geeklog provider services, composes current-user trees, and attaches administrator-created subtrees via existing External URL marker elements. The initial legacy fallback uses a basic nested-list renderer. Full drag-and-drop editing, orphan-anchor diagnostics, broader discovery and release acceptance remain open; graphical provider-tree viewing and inside/before/after link placement are implemented. See the [plugin author guide](docs/plugin-navigation-provider-guide.md).
+
+**Goal:** permit a provider plugin (initial integration candidate: a generic example plugin) to **own and publish its complete hierarchical navigation**, while Menu **renders and composes** it with additional administrator-managed items. A site administrator may insert a custom entry at the top level or beneath any provider-defined node. Provider updates must not erase local additions.
+
+**Ownership contract:** the provider owns its node identity, labels, destinations, hierarchy, ordering hints, localization and contextual visibility. Menu owns presentation, layout, persistent administrator additions, integration points and safe composition. Geeklog Core permissions and the provider's route-level authorization remain authoritative; visibility in a menu is not permission to open its target.
+
+### Public provider contract (design before implementation)
+
+- [ ] Specify a **versioned, read-only, request-context-aware** Geeklog plugin-service contract (provisionally `getNavigationTree`) and capability discovery. Support existing Geeklog Plugin Services without a hard dependency on Example Plugin.
+- [x] Require stable **namespaced string node IDs** such as `exampleplugin:accounts`, never volatile database row IDs, together with `label`, `url`, `children`, `order` and optional `target`, `rel`, `aria_label` and visibility metadata, all validated and escaped appropriately.
+- [x] Permit multi-level trees and translated labels from the provider; require provider-side request-specific filtering (must be tested end-to-end). A provider's response must already be limited to the current authenticated Geeklog user; Menu must also apply its own deny-by-default checks and reject inaccessible or invalid destinations.
+- [ ] Define precedence among provider IDs, native Menu element IDs and custom administrator entries. Prevent cycles, orphaned children, duplicated entries and collisions across providers.
+- [ ] Keep `MENU_getResolvedTree()` and v1 consumers backward compatible; introduce additive node metadata or a versioned v2 only if necessary. Preserve the same permission-filtered resolved-tree interface for themes, including Eclipse.
+- [ ] Decide how to represent providers unavailable due to plugin disable/uninstall, missing services, unsupported contract versions or runtime errors; fail closed without exposing private nodes, and never delete administrator-created records merely because a provider is temporarily unavailable.
+
+### Hybrid editing and rendering
+
+- [x] Add an equivalent integration using native External URL marker elements (`menu-provider:plugin:tree`, `menu-anchor:plugin:node`) without schema changes. **The graphical provider editor is implemented for read-only tree inspection and creation of custom links.** The administrator selects a provider root/subtree and where it is inserted within a Menu-managed menu.
+- [x] Allow administrator-created Menu elements as **children of provider nodes** using stable IDs via `menu-anchor:` placeholder. **Before/after placement is implemented via `menu-before:` and `menu-after:` markers; drag-and-drop editing remains pending.**
+- [x] Support Menu-owned links inside, before and after provider nodes with stable IDs, without copying or mutating provider-defined nodes.
+- [ ] Add drag-and-drop ordering and optional local hide/show policy for provider node placement.
+- [ ] Define clear precedence for provider changes versus local choices: preserve user-created nodes across provider releases; orphaned anchors are surfaced to administrators with a safe reattachment flow, not silently dropped or reassigned.
+- [ ] Show provider-owned nodes as read-only in Menu administration, and show local/custom nodes as editable. Distinguish provenance in previews and diagnostics.
+- [ ] Support one centrally maintained application menu with top-level Home, Resources, Documentation and News; permit extra custom entries at any depth without obliging Example Plugin to know Menu's database schema.
+- [x] Maintain an optional fallback when Menu is not installed: provider plugins can render their own navigation or offer native Geeklog flat links. No mutual activation dependency.
+
+### Caching, compatibility and acceptance
+
+- [ ] Cache resolved navigation by site, current user/permissions and language where necessary; invalidate on provider navigation changes, plugin enable/disable, role changes and administrator edits. Prefer correctness/no-cache over sharing private navigation across sessions.
+- [ ] Verify provider service return limits, maximum depth, encoding, URLs, recursion, localization, cache isolation and non-executable metadata on Geeklog's declared compatibility matrix.
+- [ ] Test: (1) Example Plugin publishes nested sections; (2) admin inserts a custom item within Example Plugin > Resources; (3) a provider upgrade changes labels/order while custom items persist; (4) disappeared provider node is handled without data loss; (5) unauthorized private user routes are not leaked; (6) disabling Example Plugin removes its live nodes safely but retains local custom records; (7) Menu absent leaves Example Plugin usable; (8) Eclipse and legacy themes both render the composed tree; (9) two active sites remain isolated; (10) repeated resolution is deterministic and does not recurse.
+- [ ] Document provider-author guidance and administrator setup, plus a migration strategy that preserves existing 1.4.x menus and resolved-tree consumers.
+
+**Sequence:** contract + fixtures → safe merge resolver → admin anchor/placement UX → theme/legacy rendering → security, migration and regression gates. The initial provider editor and inside/before/after placement are **implemented on the development branch**, not yet validated as a stable 1.5.0 release.
+
+See [Dynamic Plugin Navigation Providers design](docs/dynamic-plugin-navigation-providers.md).
+
 ## Modern link metadata
 
 - [ ] Support validated `target` values.
@@ -258,7 +321,7 @@ This remains separate from the plugin interface-language fallback already used b
 Candidate conditions:
 
 - [ ] authenticated / anonymous;
-- [ ] Geeklog group membership;
+- [ ] Geeklog group itemship;
 - [ ] active language;
 - [ ] plugin active/inactive;
 - [ ] current destination/content type;
@@ -277,7 +340,7 @@ Menu is a navigation/structure plugin, not an addressable content plugin. It sho
 
 - [ ] Allow reusable menu/submenu structures without recursive inclusion loops.
 - [ ] Define explicit live-reference versus snapshot semantics.
-- [ ] Allow plugins such as Store, Documents or Videos to request contextual navigation through a generic contract.
+- [ ] Expand the 1.5.0 provider contract for richer Store, Documents or Videos contextual navigation use cases.
 - [ ] Keep plugin-specific HTML outside Menu.
 - [ ] Reuse the resolved-tree contract rather than introducing parallel renderers.
 - [ ] Define a narrow inter-plugin contract for advertising safe destinations or navigation blocks.
@@ -286,7 +349,7 @@ Menu is a navigation/structure plugin, not an addressable content plugin. It sho
 - [x] Provide service-based discovery so consumers can detect/read available Menu navigation without loading implementation-specific internals.
 - [ ] Generalize capability metadata further if multiple navigation-service families need explicit capability negotiation beyond `getMenuList` / `getMenuTree`.
 
-This phase is the appropriate place to revisit the earlier idea of a more dynamic Navigation block once its concrete use case is defined.
+Dynamic provider trees and administrator composition are now targeted for 1.5.0 above; the 1.6.0 work here concerns richer contextual/reusable navigation beyond that initial contract.
 
 ---
 
@@ -330,10 +393,11 @@ The internal/inter-plugin service facade is implemented in 1.4.0. Public remote/
 
 Every stable release must validate the surface it claims to support.
 
-- [ ] Geeklog 2.1.1 compatibility verified when still declared supported.
+- [ ] Geeklog 2.2.2 minimum enforced by installer and metadata.
 - [ ] Geeklog 2.2.2 compatibility verified when still declared supported.
 - [ ] PHP 5.6 lint/tests verified while still declared supported.
 - [ ] PHP 8.1 lint/tests verified.
+- [ ] PHP 8.3 lint/tests verified.
 - [ ] Existing menus upgrade without destructive changes.
 - [ ] Legacy rendering remains functional while supported.
 - [ ] Resolved-tree consumers remain backward compatible or receive an explicitly versioned contract.

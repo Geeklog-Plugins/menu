@@ -29,7 +29,7 @@ $_TABLES = array(
     'commentsubmissions' => 'gl_commentsubmissions',
 );
 $_USER = array('uid' => 2);
-$LANG01 = array(10 => 'Submissions', 11 => 'Stories', 12 => 'Blocks', 13 => 'Topics', 17 => 'Users');
+$LANG01 = array(10 => 'Submissions', 11 => 'Stories', 12 => 'Blocks', 13 => 'Topics', 17 => 'Users', 19 => 'Log Out', 48 => 'My Account', 58 => 'Login');
 $LANG29 = array(34 => 'Command & Control');
 $_MENU_CONF = array(
     'allow_php_elements' => true,
@@ -42,6 +42,7 @@ function COM_getLanguageId() { return ''; }
 function COM_applyFilter($value) { return $value; }
 function COM_isAnonUser() { return false; }
 function COM_buildURL($url) { return $url; }
+function TOPIC_getUrl($tid) { return 'https://example.test/index.php/topic/' . rawurlencode($tid); }
 function COM_getCurrentURL() { return 'https://example.test/'; }
 function COM_numberFormat($number) { return (string) $number; }
 function SEC_hasRights($rights, $mode = '') {
@@ -210,7 +211,7 @@ menu_test_assert(count($tree[1]['children']) === 1, 'submenu hierarchy was not p
 menu_test_assert($tree[1]['children'][0]['url'] === 'https://external.test/', 'nested URL was not preserved');
 menu_test_assert($tree[2]['url'] === 'https://example.test/demo/', 'plugin URL was not resolved');
 menu_test_assert($tree[3]['url'] === 'https://example.test/staticpages/index.php?page=about', 'static page URL was not resolved');
-menu_test_assert($tree[4]['url'] === 'https://example.test/index.php?topic=news', 'topic URL was not resolved');
+menu_test_assert($tree[4]['url'] === 'https://example.test/index.php/topic/news', 'topic URL must use Geeklog native URL generation');
 menu_test_assert($tree[5]['type'] === 3 && $tree[5]['resolved'] === true, 'Geeklog Admin core node must be resolved');
 menu_test_assert(count($tree[5]['children']) >= 9, 'Geeklog Admin core menu should expose structured children');
 menu_test_assert($tree[5]['children'][0]['label'] === 'Command & Control', 'admin menu must begin with Command & Control');
@@ -241,5 +242,64 @@ menu_test_assert($helloNode['label'] === 'Hello (0)', 'generic encoded plugin la
 menu_test_assert(strpos($helloNode['label'], '<') === false && strpos($helloNode['label'], '&lt;') === false, 'generic resolved label must not expose raw or encoded HTML');
 menu_test_assert($tree[6]['type'] === 7 && $tree[6]['resolved'] === false, 'PHP callback must not be misrepresented as resolved data');
 menu_test_assert($tree[7]['type'] === 8 && $tree[7]['url'] === '', 'non-link item type 8 was not preserved');
+
+// 1.5.0 integration: provider marker contributes first-level nodes and Menu
+// children attached to a stable provider node survive without copying it.
+if (!defined('PLG_RET_OK')) {
+    define('PLG_RET_OK', 1);
+}
+$_PLUGINS = array('exampleplugin');
+function PLG_invokeService($plugin, $action, $args, &$output, &$message)
+{
+    if ($plugin !== 'exampleplugin' || $action !== 'getNavigationTree') {
+        return 0;
+    }
+    $output = array(
+        'contract_version' => 1, 'provider' => 'exampleplugin', 'tree' => 'main',
+        'nodes' => array(
+            array('id' => 'exampleplugin:home', 'label' => 'Example Home', 'url' => '/exampleplugin/'),
+            array('id' => 'exampleplugin:resources', 'label' => 'Resources', 'url' => '/exampleplugin/resources/')
+        )
+    );
+    return PLG_RET_OK;
+}
+$provider = new MenuResolvedTestElement(11, 0, 'Example provider', 6, '', 100, 'menu-provider:exampleplugin:main');
+$anchor = new MenuResolvedTestElement(12, 0, 'Resources extensions', 6, '', 110, 'menu-anchor:exampleplugin:resources');
+$custom = new MenuResolvedTestElement(13, 12, 'Custom resources guide', 6, '', 10, '/staticpages/index.php?page=guide');
+$root->addChild(11);
+$root->addChild(12);
+$anchor->addChild(13);
+$Menus[1]['elements'][11] = $provider;
+$Menus[1]['elements'][12] = $anchor;
+$Menus[1]['elements'][13] = $custom;
+$providerTree = MENU_getResolvedTree('navigation');
+$resourcesNode = null;
+$foundWrapper = false;
+foreach ($providerTree as $node) {
+    if ($node['label'] === 'Example provider' || $node['label'] === 'Resources extensions') {
+        $foundWrapper = true;
+    }
+    if (isset($node['provider_node_id']) && $node['provider_node_id'] === 'exampleplugin:resources') {
+        $resourcesNode = $node;
+    }
+}
+menu_test_assert(!$foundWrapper, 'provider and anchor placeholders must not render');
+menu_test_assert(is_array($resourcesNode), 'provider Resources is a top-level node');
+menu_test_assert(count($resourcesNode['children']) === 1, 'custom child is attached');
+menu_test_assert($resourcesNode['children'][0]['label'] === 'Custom resources guide', 'custom label preserved');
+
+// The user menu follows the active Geeklog translations.
+$englishUserChildren = MENU_resolveGeeklogCoreChildren(1)[0];
+menu_test_assert($englishUserChildren[0]['label'] === 'My Account', 'English account label');
+menu_test_assert($englishUserChildren[1]['label'] === 'Log Out', 'English logout label');
+$LANG01[48] = 'Mon compte';
+$LANG01[19] = 'Déconnexion';
+$LANG01[58] = 'Connexion';
+$frenchUserChildren = MENU_resolveGeeklogCoreChildren(1)[0];
+menu_test_assert($frenchUserChildren[0]['label'] === 'Mon compte', 'French account label');
+menu_test_assert($frenchUserChildren[1]['label'] === 'Déconnexion', 'French logout label');
+$_USER['uid'] = 1;
+$frenchAnonChildren = MENU_resolveGeeklogCoreChildren(1)[0];
+menu_test_assert($frenchAnonChildren[0]['label'] === 'Connexion', 'French login label');
 
 echo "Resolved tree tests passed" . PHP_EOL;

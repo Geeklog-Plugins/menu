@@ -7,13 +7,19 @@ Menu is a navigation management plugin for the [Geeklog CMS](https://www.geeklog
 It lets administrators build reusable hierarchical navigation for headers, footers, blocks and content areas while preserving compatibility with existing Geeklog sites and exposing cleaner structural APIs for modern themes.
 
 > Development repository: https://github.com/hostellerie/menu  
-> Current development branch: `modernize-1.4.0`
+> Current development branch: `develop-1.5.0`
 
-## Menu 1.4.0 development line
+## Menu 1.5.0 development line
+
+**1.5.0 is in development, not released.** The stable implemented baseline remains 1.4.0. The 1.5.0 plan adds a generic Dynamic Plugin Navigation Providers contract, so applications such as Example Plugin can own a full navigation tree while Menu combines it with administrator-created entries.
+
+A **one-click Add to this menu workflow** is now available in the plugin navigation editor for compatible active plugins providing a `main` tree. The first dynamic-provider **implementation is now in this branch** (provider service, safe tree validation, administrator-owned child anchors, resolved-tree integration and a basic legacy HTML fallback). [Plugin author integration guide](docs/plugin-navigation-provider-guide.md) explains the exact PHP hooks and menu markers. Read the [design](docs/dynamic-plugin-navigation-providers.md), [planned release notes](RELEASE_NOTES_1.5.0.md) and [roadmap](ROADMAP.md) for known limitations and release gates. Menu 1.5.0 has **not been released**.
+
+## Menu 1.4.0 implemented baseline
 
 Menu 1.4.0 builds on the compatibility and modernization work completed for 1.3.0. The current branch focuses on safer administration, clearer separation of responsibilities, stronger localization, improved theme integration, more predictable frontend asset loading and a more reliable development/release workflow.
 
-### Compatibility target
+### Historical 1.4.0 compatibility target
 
 - Geeklog **2.1.1 through 2.2.2**
 - PHP **5.6 through 8.1**
@@ -21,7 +27,13 @@ Menu 1.4.0 builds on the compatibility and modernization work completed for 1.3.
 - single-site and multisite installations
 - upgrades from legacy Menu installations supported by the 1.3.0 migration path
 
-The goal remains one shared codebase across the supported Geeklog and PHP range.
+The historical goal was one shared codebase across the supported Geeklog and PHP range.
+
+**Menu 1.5.0 development policy:** Geeklog **2.2.2+**, PHP **5.6.40+**.
+CI targets PHP 5.6, 8.1 and 8.3. Geeklog 2.1.1 compatibility is historical;
+existing menus and persisted state must still migrate safely. An archive upgrade
+was reported successful on Geeklog 2.2.2 / PHP 8.3; fresh-install, multisite
+and full regression acceptance remain pending.
 
 ## Main features
 
@@ -140,12 +152,12 @@ Always back up the database and site files before upgrading a production install
 
 ## Build and CI
 
-The branch contains two permanent GitHub Actions workflows:
+The branch contains one permanent GitHub Actions workflow with testing and packaging jobs:
 
 - **Menu CI** for compatibility/security/test checks;
-- **Build installable archive** for producing `menu-1.4.0.zip`.
+- **Build installable archive** for producing `menu-1.5.0.zip`.
 
-The CI matrix runs the PHP-compatible test suite on PHP 5.6 and PHP 8.1. Demand-loading tests cover modern request registration, canonical late-render fallback, footer/navigation combinations, unused menus, theme-owned presentation, legacy configuration switches, Geeklog 2.1.1 lifecycle fallback and Geeklog 2.2.2 template detection.
+The CI matrix runs the PHP-compatible test suite on PHP 5.6, PHP 8.1 and PHP 8.3. Demand-loading tests cover request registration, footer/navigation combinations, unused menus, theme-owned presentation, legacy configuration switches and Geeklog 2.2.2 template detection. Historical 2.1.1 fixtures remain for migration regression only.
 
 The build validates the language contract, creates the Geeklog installable archive, verifies the ZIP and publishes it as a downloadable GitHub Actions artifact. The generated archive is also committed under `dist/` for branch testing and is regenerated automatically when release-source files change.
 
@@ -153,12 +165,12 @@ Temporary debugging/patch workflows are not part of the retained development wor
 
 ## Release notes
 
-See [`RELEASE_NOTES_1.4.0.md`](RELEASE_NOTES_1.4.0.md) for the 1.4.0 changes and upgrade notes.
+See [`RELEASE_NOTES_1.5.0.md`](RELEASE_NOTES_1.5.0.md) for **planned** 1.5.0 scope and gates; [`RELEASE_NOTES_1.4.0.md`](RELEASE_NOTES_1.4.0.md) records the implemented 1.4.0 baseline.
 
 ## Development principles
 
-- preserve Geeklog 2.1.1 → 2.2.2 compatibility unless the policy is explicitly changed;
-- preserve PHP 5.6 → 8.1 compatibility while that remains the declared target;
+- target Geeklog 2.2.2+ while preserving historical data during upgrades;
+- preserve PHP 5.6.40+ compatibility and test on maintained PHP 8.x versions;
 - prefer small compatibility helpers over separate old/new source trees;
 - keep upgrades non-destructive and idempotent;
 - keep menu structure separate from theme presentation;
@@ -167,7 +179,7 @@ See [`RELEASE_NOTES_1.4.0.md`](RELEASE_NOTES_1.4.0.md) for the 1.4.0 changes and
 
 ## Roadmap
 
-See [`ROADMAP.md`](ROADMAP.md) for completed 1.4.0 foundations, remaining release work and longer-term capabilities such as destination diagnostics, active state, JSON portability, multilingual menu resolution, contextual menus and external APIs.
+See [`ROADMAP.md`](ROADMAP.md) for completed 1.4.0 foundations, the 1.5.0 dynamic-navigation contract and longer-term capabilities such as destination diagnostics, active state, JSON portability, multilingual menu resolution, contextual menus and external APIs.
 
 ## Bugs and feature requests
 
